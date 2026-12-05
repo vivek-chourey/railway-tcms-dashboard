@@ -1,0 +1,745 @@
+<!-- Version: v2.2 | Updated: 2026-12-05 18:33 IST -->
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Indian Railways TCMS - 3-Phase Monitoring PWA</title>
+  <link rel="manifest" href="manifest.json">
+  <meta name="theme-color" content="#020617">
+  <!-- Tailwind CSS & Paho MQTT Library -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/paho-mqtt/1.0.1/mqttws31.min.js"></script>
+  <style>
+    @keyframes pulse-glow {
+      0%, 100% { filter: drop-shadow(0 0 12px rgba(239, 68, 68, 0.8)); }
+      50% { filter: drop-shadow(0 0 24px rgba(239, 68, 68, 1)); }
+    }
+    .trip-glow { animation: pulse-glow 1.2s infinite; }
+  </style>
+</head>
+<body class="bg-slate-950 text-slate-100 min-h-screen font-sans flex flex-col justify-between">
+
+  <!-- Top Navigation Header -->
+  <header class="bg-slate-900/90 border-b border-slate-800 px-6 py-4 sticky top-0 z-50 backdrop-blur-md">
+    <div class="max-w-7xl mx-auto flex flex-wrap items-center justify-between gap-4">
+      <div class="flex items-center gap-3">
+        <div class="w-10 h-10 rounded-xl bg-gradient-to-tr from-emerald-600 to-teal-400 flex items-center justify-center shadow-lg shadow-emerald-500/20">
+          <span class="text-xl">🚆</span>
+        </div>
+        <div>
+          <div class="flex items-center gap-2">
+            <h1 class="font-bold text-lg text-white tracking-wide">INDIAN RAILWAYS TCMS</h1>
+            <span class="px-2 py-0.5 rounded text-[11px] font-mono bg-emerald-500/20 text-emerald-400 font-semibold border border-emerald-500/30">TRAIN #12951</span>
+          </div>
+          <p class="text-xs text-slate-400">Master-Slave 3-Phase Electrical & Technician RFID Clearance System</p>
+        </div>
+      </div>
+
+      <!-- Cloud Status & Controls -->
+      <div class="flex items-center gap-3">
+        <div id="mqtt-pill" class="flex items-center gap-2 px-3 py-1.5 rounded-full bg-amber-500/10 text-amber-400 border border-amber-500/20 text-xs font-mono font-medium">
+          <span id="mqtt-dot" class="w-2.5 h-2.5 rounded-full bg-amber-400 animate-pulse"></span>
+          <span id="mqtt-label">Connecting MQTT...</span>
+        </div>
+
+        <button onclick="openConfigModal()" class="px-3 py-1.5 rounded-lg bg-indigo-600/30 hover:bg-indigo-600/50 text-indigo-300 text-xs font-semibold border border-indigo-500/30 transition-all flex items-center gap-1.5">
+          <span>⚙️</span>
+          <span>Target Phone (<span id="btn-phone-display" class="font-mono text-emerald-400">+917066420562</span>)</span>
+        </button>
+
+        <button onclick="requestNotificationPermission()" class="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs font-semibold text-slate-300 transition-all border border-slate-700">
+          🔔 Push Alert
+        </button>
+
+        <button onclick="toggleAudio()" id="btn-audio" class="px-3 py-1.5 rounded-lg bg-emerald-600/30 hover:bg-emerald-600/50 text-emerald-300 text-xs font-semibold border border-emerald-500/30 transition-all">
+          🔊 Audio Siren ON
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- Live Critical Alert Banner (Auto-pops up on any phase down) -->
+  <div id="alert-banner" class="hidden bg-gradient-to-r from-red-950 via-rose-900 to-red-950 border-y border-red-600/80 px-6 py-4 shadow-2xl trip-glow">
+    <div class="max-w-7xl mx-auto flex flex-wrap items-center justify-between gap-4">
+      <div class="flex items-center gap-4">
+        <span class="text-3xl animate-bounce">🚨</span>
+        <div>
+          <div class="flex items-center gap-2">
+            <span class="px-2 py-0.5 rounded bg-red-600 text-white font-mono font-bold text-xs uppercase tracking-wider">CRITICAL PHASE FAILURE</span>
+            <span id="alert-code" class="text-base font-mono font-bold text-yellow-300">CODE: 12951-B02-L1_FAN</span>
+          </div>
+          <p id="alert-details" class="text-sm text-red-200 mt-0.5">Bogey 02: Phase 1 (Fans) is TRIPPED! Immediate technician attendance required.</p>
+        </div>
+      </div>
+      <div class="flex items-center gap-2 text-xs font-mono text-red-300">
+        <span class="px-3 py-1.5 rounded bg-black/40 border border-red-500/40">Status: Awaiting Physical Restore + RFID Tap</span>
+      </div>
+    </div>
+  </div>
+
+  <!-- Main Grid: Coach Displays -->
+  <main class="max-w-7xl mx-auto p-6 w-full flex-1">
+    
+    <div class="grid grid-cols-1 md:grid-cols-3 gap-6">
+
+      <!-- CARD 1: MASTER GATEWAY (COACH 01) -->
+      <div id="card-master" class="bg-slate-900/80 rounded-2xl border border-slate-800 p-5 shadow-xl transition-all">
+        <div class="flex items-center justify-between pb-3 border-b border-slate-800">
+          <div>
+            <h2 class="font-bold text-white text-base">Master Locomotive / Coach 01</h2>
+            <span class="text-xs text-slate-400 font-mono">STM32 + 4G LTE Gateway + RFID</span>
+          </div>
+          <span id="badge-master" class="px-2.5 py-1 rounded-full text-xs font-mono font-semibold bg-emerald-500/20 text-emerald-400 border border-emerald-500/30">HEALTHY</span>
+        </div>
+
+        <div class="space-y-3 mt-4">
+          <!-- Phase 1: Fan -->
+          <div class="flex items-center justify-between p-3 rounded-xl bg-slate-950/60 border border-slate-800/80">
+            <div class="flex items-center gap-3">
+              <span class="w-3 h-3 rounded-full bg-red-500"></span>
+              <div>
+                <div class="text-xs font-bold text-slate-200">Phase 1: Exhaust & Ceiling Fans</div>
+                <div class="text-[10px] text-slate-500 font-mono">Code: 12951-MST-L1_FAN</div>
+              </div>
+            </div>
+            <span id="mst-p1" class="text-xs font-mono font-bold text-emerald-400">230V OK</span>
+          </div>
+
+          <!-- Phase 2: Light -->
+          <div class="flex items-center justify-between p-3 rounded-xl bg-slate-950/60 border border-slate-800/80">
+            <div class="flex items-center gap-3">
+              <span class="w-3 h-3 rounded-full bg-yellow-400"></span>
+              <div>
+                <div class="text-xs font-bold text-slate-200">Phase 2: Coach Main Lights</div>
+                <div class="text-[10px] text-slate-500 font-mono">Code: 12951-MST-L2_LGT</div>
+              </div>
+            </div>
+            <span id="mst-p2" class="text-xs font-mono font-bold text-emerald-400">230V OK</span>
+          </div>
+
+          <!-- Phase 3: Sockets -->
+          <div class="flex items-center justify-between p-3 rounded-xl bg-slate-950/60 border border-slate-800/80">
+            <div class="flex items-center gap-3">
+              <span class="w-3 h-3 rounded-full bg-blue-500"></span>
+              <div>
+                <div class="text-xs font-bold text-slate-200">Phase 3: Laptop & Mobile Sockets</div>
+                <div class="text-[10px] text-slate-500 font-mono">Code: 12951-MST-L3_SKT</div>
+              </div>
+            </div>
+            <span id="mst-p3" class="text-xs font-mono font-bold text-emerald-400">230V OK</span>
+          </div>
+        </div>
+
+        <div class="mt-4 pt-3 border-t border-slate-800 flex items-center justify-between text-xs text-slate-400 font-mono">
+          <span id="mst-live">RFID Reader: Active</span>
+          <span id="mst-tech" class="text-slate-500">Last Tech: None</span>
+        </div>
+      </div>
+
+      <!-- CARD 2: SLAVE 1 (BOGEY 02 WITH RFID) -->
+      <div id="card-b02" class="bg-slate-900/80 rounded-2xl border border-slate-800 p-5 shadow-xl transition-all">
+        <div class="flex items-center justify-between pb-3 border-b border-slate-800">
+          <div>
+            <h2 class="font-bold text-white text-base">Bogey 02 (AC Chair Car)</h2>
+            <span class="text-xs text-slate-400 font-mono">ESP32-C6 + LoRa (Auto-Clear)</span>
+          </div>
+          <span id="badge-b02" class="px-2.5 py-1 rounded-full text-xs font-mono font-semibold bg-emerald-500/20 text-emerald-400 border border-emerald-500/30">HEALTHY</span>
+        </div>
+
+        <div class="space-y-3 mt-4">
+          <!-- Phase 1: Fan -->
+          <div class="flex items-center justify-between p-3 rounded-xl bg-slate-950/60 border border-slate-800/80">
+            <div class="flex items-center gap-3">
+              <span class="w-3 h-3 rounded-full bg-red-500"></span>
+              <div>
+                <div class="text-xs font-bold text-slate-200">Phase 1: Exhaust & Ceiling Fans</div>
+                <div class="text-[10px] text-slate-500 font-mono">Code: 12951-B02-L1_FAN</div>
+              </div>
+            </div>
+            <span id="b02-p1" class="text-xs font-mono font-bold text-emerald-400">230V OK</span>
+          </div>
+
+          <!-- Phase 2: Light -->
+          <div class="flex items-center justify-between p-3 rounded-xl bg-slate-950/60 border border-slate-800/80">
+            <div class="flex items-center gap-3">
+              <span class="w-3 h-3 rounded-full bg-yellow-400"></span>
+              <div>
+                <div class="text-xs font-bold text-slate-200">Phase 2: Coach Main Lights</div>
+                <div class="text-[10px] text-slate-500 font-mono">Code: 12951-B02-L2_LGT</div>
+              </div>
+            </div>
+            <span id="b02-p2" class="text-xs font-mono font-bold text-emerald-400">230V OK</span>
+          </div>
+
+          <!-- Phase 3: Sockets -->
+          <div class="flex items-center justify-between p-3 rounded-xl bg-slate-950/60 border border-slate-800/80">
+            <div class="flex items-center gap-3">
+              <span class="w-3 h-3 rounded-full bg-blue-500"></span>
+              <div>
+                <div class="text-xs font-bold text-slate-200">Phase 3: Laptop & Mobile Sockets</div>
+                <div class="text-[10px] text-slate-500 font-mono">Code: 12951-B02-L3_SKT</div>
+              </div>
+            </div>
+            <span id="b02-p3" class="text-xs font-mono font-bold text-emerald-400">230V OK</span>
+          </div>
+        </div>
+
+        <div class="mt-4 pt-3 border-t border-slate-800 flex items-center justify-between text-xs text-slate-400 font-mono">
+          <span id="b02-live">Auto-Clear on Restore</span>
+          <span id="b02-tech" class="text-slate-500">Last Event: None</span>
+        </div>
+      </div>
+
+      <!-- CARD 3: SLAVE 2 (BOGEY 03 NO RFID) -->
+      <div id="card-b03" class="bg-slate-900/80 rounded-2xl border border-slate-800 p-5 shadow-xl transition-all">
+        <div class="flex items-center justify-between pb-3 border-b border-slate-800">
+          <div>
+            <h2 class="font-bold text-white text-base">Bogey 03 (AC 3-Tier)</h2>
+            <span class="text-xs text-slate-400 font-mono">ESP32-C6 + LoRa (Repeated by B02)</span>
+          </div>
+          <span id="badge-b03" class="px-2.5 py-1 rounded-full text-xs font-mono font-semibold bg-emerald-500/20 text-emerald-400 border border-emerald-500/30">HEALTHY</span>
+        </div>
+
+        <div class="space-y-3 mt-4">
+          <!-- Phase 1: Fan -->
+          <div class="flex items-center justify-between p-3 rounded-xl bg-slate-950/60 border border-slate-800/80">
+            <div class="flex items-center gap-3">
+              <span class="w-3 h-3 rounded-full bg-red-500"></span>
+              <div>
+                <div class="text-xs font-bold text-slate-200">Phase 1: Exhaust & Ceiling Fans</div>
+                <div class="text-[10px] text-slate-500 font-mono">Code: 12951-B03-L1_FAN</div>
+              </div>
+            </div>
+            <span id="b03-p1" class="text-xs font-mono font-bold text-emerald-400">230V OK</span>
+          </div>
+
+          <!-- Phase 2: Light -->
+          <div class="flex items-center justify-between p-3 rounded-xl bg-slate-950/60 border border-slate-800/80">
+            <div class="flex items-center gap-3">
+              <span class="w-3 h-3 rounded-full bg-yellow-400"></span>
+              <div>
+                <div class="text-xs font-bold text-slate-200">Phase 2: Coach Main Lights</div>
+                <div class="text-[10px] text-slate-500 font-mono">Code: 12951-B03-L2_LGT</div>
+              </div>
+            </div>
+            <span id="b03-p2" class="text-xs font-mono font-bold text-emerald-400">230V OK</span>
+          </div>
+
+          <!-- Phase 3: Sockets -->
+          <div class="flex items-center justify-between p-3 rounded-xl bg-slate-950/60 border border-slate-800/80">
+            <div class="flex items-center gap-3">
+              <span class="w-3 h-3 rounded-full bg-blue-500"></span>
+              <div>
+                <div class="text-xs font-bold text-slate-200">Phase 3: Laptop & Mobile Sockets</div>
+                <div class="text-[10px] text-slate-500 font-mono">Code: 12951-B03-L3_SKT</div>
+              </div>
+            </div>
+            <span id="b03-p3" class="text-xs font-mono font-bold text-emerald-400">230V OK</span>
+          </div>
+        </div>
+
+        <div class="mt-4 pt-3 border-t border-slate-800 flex items-center justify-between text-xs text-slate-400 font-mono">
+          <span id="b03-live">Repeater Hop: via B02</span>
+          <button onclick="remoteClearBogey03()" class="px-2 py-0.5 rounded bg-slate-800 hover:bg-slate-700 text-slate-300 text-[11px] border border-slate-700">Remote Clear</button>
+        </div>
+      </div>
+
+    </div>
+
+    <!-- Live Event Audit Table -->
+    <div class="mt-8 bg-slate-900/60 rounded-2xl border border-slate-800 p-5">
+      <h3 class="text-sm font-bold text-slate-300 font-mono uppercase tracking-wider mb-3">Live Electrical & Technician Audit Log</h3>
+      <div class="overflow-x-auto">
+        <table class="w-full text-left text-xs font-mono">
+          <thead class="text-slate-400 border-b border-slate-800 bg-slate-950/40">
+            <tr>
+              <th class="p-2.5">TIMESTAMP</th>
+              <th class="p-2.5">COACH</th>
+              <th class="p-2.5">UNIQUE CODE</th>
+              <th class="p-2.5">EVENT</th>
+              <th class="p-2.5">TECHNICIAN / RFID</th>
+              <th class="p-2.5">STATUS</th>
+            </tr>
+          </thead>
+          <tbody id="audit-log-body" class="divide-y divide-slate-800/60 text-slate-300">
+            <tr>
+              <td class="p-2.5 text-slate-500">--:--:--</td>
+              <td class="p-2.5">TCMS Gateway</td>
+              <td class="p-2.5">12951-ALL-INIT</td>
+              <td class="p-2.5 text-emerald-400">System Booted</td>
+              <td class="p-2.5 text-slate-500">System</td>
+              <td class="p-2.5"><span class="px-2 py-0.5 rounded bg-emerald-500/10 text-emerald-400 border border-emerald-500/20">NORMAL</span></td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+  </main>
+
+  <!-- Settings & Phone Configuration Modal -->
+  <div id="config-modal" class="hidden fixed inset-0 z-50 bg-black/70 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="bg-slate-900 border border-slate-800 rounded-2xl max-w-md w-full p-6 shadow-2xl">
+      <div class="flex items-center justify-between pb-3 border-b border-slate-800 mb-4">
+        <h3 class="font-bold text-white text-base flex items-center gap-2">
+          <span>⚙️</span>
+          <span>System & SMS Target Configuration</span>
+        </h3>
+        <button onclick="closeConfigModal()" class="text-slate-400 hover:text-white text-lg font-bold">&times;</button>
+      </div>
+
+      <div class="space-y-4">
+        <div>
+          <label class="block text-xs font-mono text-slate-300 mb-1">Target Phone Number (Emergency SMS)</label>
+          <input type="text" id="input-phone" value="+917066420562" class="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-sm text-emerald-400 font-mono focus:border-emerald-500 focus:outline-none">
+          <p class="text-[11px] text-slate-500 mt-1">SIMCom A7672S will immediately update its SMS alert destination via MQTT.</p>
+        </div>
+
+        <div>
+          <label class="block text-xs font-mono text-slate-300 mb-1">Security Auth Token</label>
+          <input type="text" id="input-token" value="IR_TCMS_SECURE_2026" class="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-sm text-slate-300 font-mono focus:border-emerald-500 focus:outline-none">
+          <p class="text-[11px] text-slate-500 mt-1">Prevents unauthorized MQTT commands from strangers on the broker.</p>
+        </div>
+
+        <div>
+          <label class="block text-xs font-mono text-slate-300 mb-1">MQTT WebSocket Broker</label>
+          <input type="text" id="input-broker" value="broker.hivemq.com" class="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-sm text-slate-400 font-mono focus:border-emerald-500 focus:outline-none">
+        </div>
+
+        <div id="config-sync-status" class="hidden text-xs font-mono p-2 rounded bg-emerald-500/20 text-emerald-300 border border-emerald-500/30">
+          ✓ Sync command dispatched to Master Gateway!
+        </div>
+
+        <div class="flex justify-end gap-2 pt-2">
+          <button onclick="closeConfigModal()" class="px-4 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs font-semibold text-slate-300">Cancel</button>
+          <button onclick="saveAndSyncPhone()" class="px-4 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-xs font-semibold text-white shadow-lg shadow-emerald-600/30">Save & Sync to Master</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    // Configuration Modal Handlers
+    function openConfigModal() {
+      document.getElementById('config-modal').classList.remove('hidden');
+    }
+    function closeConfigModal() {
+      document.getElementById('config-modal').classList.add('hidden');
+      document.getElementById('config-sync-status').classList.add('hidden');
+    }
+
+    function saveAndSyncPhone() {
+      const newPhone = document.getElementById('input-phone').value.trim();
+      const token = document.getElementById('input-token').value.trim();
+      localStorage.setItem('ir_target_phone', newPhone);
+      localStorage.setItem('ir_auth_token', token);
+      document.getElementById('btn-phone-display').innerText = newPhone;
+
+      // Publish dynamic configuration update to Master over MQTT
+      if (client && client.isConnected()) {
+        const payload = JSON.stringify({
+          cmd: "SET_PHONE",
+          phone: newPhone,
+          auth: token
+        });
+        const message = new Paho.MQTT.Message(payload);
+        message.destinationName = "indianrailways/tcms/12951/config";
+        client.send(message);
+
+        document.getElementById('config-sync-status').classList.remove('hidden');
+        document.getElementById('config-sync-status').innerText = "✓ Sync dispatched to Master Gateway!";
+        setTimeout(closeConfigModal, 1500);
+      } else {
+        alert("Phone saved locally! (Master will sync when MQTT reconnects)");
+        closeConfigModal();
+      }
+    }
+
+    // Short Web Audio Chimes (Distinct Alert & Restore Rings)
+    let audioEnabled = true;
+    let audioCtx = null;
+
+    function getAudioCtx() {
+      if (!audioCtx) {
+        const Ctx = window.AudioContext || window.webkitAudioContext;
+        if (Ctx) audioCtx = new Ctx();
+      }
+      if (audioCtx && audioCtx.state === 'suspended') {
+        audioCtx.resume().catch(() => {});
+      }
+      return audioCtx;
+    }
+
+    function toggleAudio() {
+      audioEnabled = !audioEnabled;
+      if (audioEnabled) getAudioCtx();
+      const btn = document.getElementById('btn-audio');
+      btn.innerText = audioEnabled ? "🔊 Audio Chime ON" : "🔇 Audio Chime OFF";
+      btn.className = audioEnabled ? "px-3 py-1.5 rounded-lg bg-emerald-600/30 text-emerald-300 text-xs font-semibold border border-emerald-500/30" : "px-3 py-1.5 rounded-lg bg-slate-800 text-slate-400 text-xs font-semibold border border-slate-700";
+    }
+
+    function playChimeSequence(notes, waveType = 'sine', peakGain = 0.22) {
+      if (!audioEnabled) return;
+      const ctx = getAudioCtx();
+      if (!ctx) return;
+
+      let t = ctx.currentTime;
+      notes.forEach(({ freq, dur, gap = 0.04 }) => {
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = waveType;
+        osc.frequency.setValueAtTime(freq, t);
+
+        gain.gain.setValueAtTime(0.001, t);
+        gain.gain.exponentialRampToValueAtTime(peakGain, t + 0.015);
+        gain.gain.exponentialRampToValueAtTime(0.001, t + dur);
+
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+        osc.start(t);
+        osc.stop(t + dur + 0.01);
+        t += dur + gap;
+      });
+    }
+
+    // Short urgent 3-pulse alert ring (~0.55s)
+    function playAlertChime() {
+      playChimeSequence([
+        { freq: 960, dur: 0.14, gap: 0.05 },
+        { freq: 720, dur: 0.14, gap: 0.05 },
+        { freq: 960, dur: 0.18, gap: 0 }
+      ], 'triangle', 0.28);
+    }
+
+    // Short pleasant 2-note restore chime (~0.40s)
+    function playRestoreChime() {
+      playChimeSequence([
+        { freq: 523.25, dur: 0.14, gap: 0.04 }, // C5
+        { freq: 783.99, dur: 0.22, gap: 0 }     // G5
+      ], 'sine', 0.22);
+    }
+
+    function requestNotificationPermission() {
+      if ('Notification' in window) {
+        Notification.requestPermission().then(perm => {
+          if (perm === 'granted') {
+            new Notification("Indian Railways TCMS", {
+              body: "Live Push Notifications Active for Train #12951!",
+              icon: "🚆"
+            });
+          }
+        });
+      }
+    }
+
+    // MQTT WebSockets Client
+    const BROKER_HOST = "broker.hivemq.com";
+    const BROKER_PORT = 8884; // Secure WebSockets
+    const CLIENT_ID = "IR_TCMS_PWA_" + Math.random().toString(16).substr(2, 8);
+
+    let client = new Paho.MQTT.Client(BROKER_HOST, BROKER_PORT, "/mqtt", CLIENT_ID);
+
+    client.onConnectionLost = function (responseObject) {
+      document.getElementById('mqtt-dot').className = "w-2.5 h-2.5 rounded-full bg-red-500 animate-pulse";
+      document.getElementById('mqtt-label').innerText = "Disconnected. Retrying...";
+      setTimeout(connectMQTT, 3000);
+    };
+
+    function normalizeCoach(coach) {
+      if (!coach) return 'MST';
+      const upper = coach.toUpperCase();
+      if (upper === 'MASTER' || upper === 'MST') return 'MST';
+      if (upper === 'BOGEY_02' || upper === 'B02') return 'B02';
+      if (upper === 'BOGEY_03' || upper === 'B03') return 'B03';
+      return upper;
+    }
+
+    function coachCardSuffix(coach) {
+      return normalizeCoach(coach) === 'MST' ? 'master' : normalizeCoach(coach).toLowerCase();
+    }
+
+    function coachPrefix(coach) {
+      return normalizeCoach(coach).toLowerCase();
+    }
+
+    function phaseToKey(phase) {
+      const p = (phase || 'L1').toUpperCase();
+      if (p === 'L1' || p === 'P1') return 'p1';
+      if (p === 'L2' || p === 'P2') return 'p2';
+      if (p === 'L3' || p === 'P3') return 'p3';
+      return 'p1';
+    }
+
+    client.onMessageArrived = function (message) {
+      try {
+        const payload = JSON.parse(message.payloadString);
+        if (payload.type === "HB") {
+          handleLiveHeartbeat(normalizeCoach(payload.coach), payload);
+        }
+        else if (payload.status === "PHONE_UPDATED") {
+          document.getElementById('btn-phone-display').innerText = payload.phone;
+          addAuditEntry("Master", "12951-CONFIG", "Phone Number Synced", payload.phone, "UPDATED");
+        }
+        else if (payload.status === "TRIP") {
+          const codes = (payload.code || '').trim().split(/\s+/).filter(Boolean);
+          if (codes.length === 0) {
+            triggerTripUI(normalizeCoach(payload.coach), "L1", "FAN");
+          } else {
+            codes.forEach(singleCode => {
+              const parts = singleCode.split('-');
+              const coach = normalizeCoach(parts[1] || payload.coach);
+              const phase = parts[2] ? parts[2].split('_')[0] : "L1";
+              const loadName = parts[2] ? (parts[2].split('_')[1] || "LOAD") : "LOAD";
+              triggerTripUI(coach, phase, loadName);
+            });
+          }
+        }
+        else if (payload.status === "RESOLVED") {
+          clearTripUI(normalizeCoach(payload.coach), payload.tech || "TECH_VERIFIED");
+        }
+        else if (payload.status === "OK" || payload.status === "PENDING_RFID" || payload.status === "ONLINE") {
+          handleLiveHeartbeat(normalizeCoach(payload.coach), payload);
+        }
+      } catch (e) {
+        console.log("Raw MQTT payload:", message.payloadString);
+      }
+    };
+
+    function connectMQTT() {
+      document.getElementById('mqtt-dot').className = "w-2.5 h-2.5 rounded-full bg-amber-400 animate-pulse";
+      document.getElementById('mqtt-label').innerText = "Connecting HiveMQ...";
+      client.connect({
+        useSSL: true,
+        timeout: 5,
+        onSuccess: function () {
+          document.getElementById('mqtt-dot').className = "w-2.5 h-2.5 rounded-full bg-emerald-400";
+          document.getElementById('mqtt-label').innerText = "MQTT Connected";
+          client.subscribe("indianrailways/tcms/12951/#");
+        },
+        onFailure: function () {
+          document.getElementById('mqtt-dot').className = "w-2.5 h-2.5 rounded-full bg-amber-500";
+          document.getElementById('mqtt-label').innerText = "Demo Offline Mode";
+        }
+      });
+    }
+
+    window.addEventListener('DOMContentLoaded', () => {
+      const savedPhone = localStorage.getItem('ir_target_phone');
+      if (savedPhone) {
+        document.getElementById('input-phone').value = savedPhone;
+        document.getElementById('btn-phone-display').innerText = savedPhone;
+      }
+      connectMQTT();
+    });
+
+    // Fault & Resolution State Handler
+    let coachStates = {
+      B02: { p1: true, p2: true, p3: true, pendingRFID: false },
+      B03: { p1: true, p2: true, p3: true, pendingRFID: false },
+      MST: { p1: true, p2: true, p3: true, pendingRFID: false }
+    };
+
+    // Live state per coach (synced from retained MQTT + heartbeats + offline watchdog)
+    let liveCoachState = {
+      MST: { status: 'UNKNOWN', l1: false, l2: false, l3: false, code: '', lastSeenMs: 0 },
+      B02: { status: 'UNKNOWN', l1: false, l2: false, l3: false, code: '', lastSeenMs: 0 },
+      B03: { status: 'UNKNOWN', l1: false, l2: false, l3: false, code: '', lastSeenMs: 0 }
+    };
+
+    function updateGlobalAlertBanner() {
+      const banner = document.getElementById('alert-banner');
+      const faulted = ['MST', 'B02', 'B03'].filter(c =>
+        liveCoachState[c].status === 'TRIP' || liveCoachState[c].status === 'PENDING_RFID'
+      );
+      if (faulted.length === 0) {
+        banner.classList.add('hidden');
+        return;
+      }
+      const primary = faulted[0];
+      const st = liveCoachState[primary];
+      banner.classList.remove('hidden');
+      document.getElementById('alert-code').innerText = "CODE: " + (st.code || `12951-${primary}-FAULT`);
+      document.getElementById('alert-details').innerText =
+        st.status === 'PENDING_RFID'
+          ? `${primary}: Voltage restored! Awaiting Master RFID tap to clear.`
+          : `${primary}: Phase failure active (${faulted.join(', ')} affected)!`;
+    }
+
+    // Watchdog: mark node OFFLINE if no MQTT status/heartbeat received for >45s
+    setInterval(() => {
+      const now = Date.now();
+      ['MST', 'B02', 'B03'].forEach(c => {
+        const st = liveCoachState[c];
+        if (st.lastSeenMs > 0 && (now - st.lastSeenMs > 45000)) {
+          const prefix = coachPrefix(c);
+          const cardId = coachCardSuffix(c);
+          const liveEl = document.getElementById(`${prefix}-live`);
+          if (liveEl) liveEl.innerHTML = `<span class="text-amber-400">● OFFLINE</span> (No signal >45s)`;
+          const badge = document.getElementById(`badge-${cardId}`);
+          if (badge && st.status !== 'TRIP' && st.status !== 'PENDING_RFID') {
+            badge.innerText = "OFFLINE";
+            badge.className = "px-2.5 py-1 rounded-full text-xs font-mono font-semibold bg-slate-700 text-slate-300 border border-slate-600";
+          }
+        }
+      });
+    }, 5000);
+
+    function handleLiveHeartbeat(coach, data) {
+      const c = normalizeCoach(coach);
+      const cardId = coachCardSuffix(c);
+      const prefix = coachPrefix(c);
+      const nowStr = new Date().toLocaleTimeString();
+
+      liveCoachState[c] = {
+        status: data.status || 'OK',
+        l1: Boolean(data.l1),
+        l2: Boolean(data.l2),
+        l3: Boolean(data.l3),
+        code: data.code || liveCoachState[c].code || '',
+        lastSeenMs: Date.now()
+      };
+
+      const liveEl = document.getElementById(`${prefix}-live`);
+      if (liveEl) {
+        liveEl.innerHTML = `<span class="text-emerald-400">● LIVE</span> (${nowStr})`;
+      }
+
+      const phases = [
+        { key: 'p1', tripped: Boolean(data.l1) },
+        { key: 'p2', tripped: Boolean(data.l2) },
+        { key: 'p3', tripped: Boolean(data.l3) }
+      ];
+      phases.forEach(item => {
+        const pEl = document.getElementById(`${prefix}-${item.key}`);
+        if (pEl) {
+          if (item.tripped) {
+            pEl.innerText = "TRIPPED (0V)";
+            pEl.className = "text-xs font-mono font-bold text-red-500 animate-pulse";
+          } else {
+            pEl.innerText = "230V OK";
+            pEl.className = "text-xs font-mono font-bold text-emerald-400";
+          }
+        }
+      });
+
+      const badge = document.getElementById(`badge-${cardId}`);
+      const card = document.getElementById(`card-${cardId}`);
+      if (data.status === "TRIP" && badge && card) {
+        card.classList.add('border-red-600', 'bg-red-950/20', 'trip-glow');
+        badge.innerText = "TRIPPED";
+        badge.className = "px-2.5 py-1 rounded-full text-xs font-mono font-semibold bg-red-600 text-white animate-pulse";
+      } else if (data.status === "PENDING_RFID" && badge && card) {
+        card.classList.remove('trip-glow');
+        badge.innerText = "PENDING RFID";
+        badge.className = "px-2.5 py-1 rounded-full text-xs font-mono font-semibold bg-amber-500/20 text-amber-300 border border-amber-500/40 animate-pulse";
+      } else if (data.status === "OK" && badge && card) {
+        liveCoachState[c].code = '';
+        card.classList.remove('border-red-600', 'bg-red-950/20', 'trip-glow');
+        badge.innerText = "HEALTHY";
+        badge.className = "px-2.5 py-1 rounded-full text-xs font-mono font-semibold bg-emerald-500/20 text-emerald-400 border border-emerald-500/30";
+      }
+      updateGlobalAlertBanner();
+    }
+
+    function triggerTripUI(coach, phase, loadName) {
+      const c = normalizeCoach(coach);
+      const cardId = coachCardSuffix(c);
+      const prefix = coachPrefix(c);
+      const pKey = phaseToKey(phase);
+      const code = `12951-${c}-${phase}_${loadName}`;
+
+      liveCoachState[c].status = 'TRIP';
+      liveCoachState[c][pKey] = true;
+      liveCoachState[c].code = code;
+      liveCoachState[c].lastSeenMs = Date.now();
+      updateGlobalAlertBanner();
+
+      const card = document.getElementById(`card-${cardId}`);
+      if (card) {
+        card.classList.add('border-red-600', 'bg-red-950/20', 'trip-glow');
+        document.getElementById(`badge-${cardId}`).innerText = "TRIPPED";
+        document.getElementById(`badge-${cardId}`).className = "px-2.5 py-1 rounded-full text-xs font-mono font-semibold bg-red-600 text-white animate-pulse";
+      }
+
+      const pEl = document.getElementById(`${prefix}-${pKey}`);
+      if (pEl) {
+        pEl.innerText = "TRIPPED (0V)";
+        pEl.className = "text-xs font-mono font-bold text-red-500 animate-pulse";
+      }
+
+      playAlertChime();
+
+      if (Notification.permission === 'granted') {
+        new Notification("CRITICAL PHASE FAILURE", {
+          body: `Code: ${code} - Coach ${c} ${loadName} circuit is down!`,
+          icon: "🚨"
+        });
+      }
+
+      addAuditEntry(c, code, "PHASE TRIP", "None", "TRIPPED");
+    }
+
+    function clearTripUI(coach, techUID) {
+      const c = normalizeCoach(coach);
+      const cardId = coachCardSuffix(c);
+      const prefix = coachPrefix(c);
+
+      liveCoachState[c] = { status: 'OK', l1: false, l2: false, l3: false, code: '', lastSeenMs: Date.now() };
+      updateGlobalAlertBanner();
+
+      const card = document.getElementById(`card-${cardId}`);
+      if (card) {
+        card.classList.remove('border-red-600', 'bg-red-950/20', 'trip-glow');
+        document.getElementById(`badge-${cardId}`).innerText = "HEALTHY";
+        document.getElementById(`badge-${cardId}`).className = "px-2.5 py-1 rounded-full text-xs font-mono font-semibold bg-emerald-500/20 text-emerald-400 border border-emerald-500/30";
+      }
+
+      ['p1', 'p2', 'p3'].forEach(p => {
+        const el = document.getElementById(`${prefix}-${p}`);
+        if (el) {
+          el.innerText = "230V OK";
+          el.className = "text-xs font-mono font-bold text-emerald-400";
+        }
+      });
+
+      const techEl = document.getElementById(`${prefix}-tech`);
+      if (techEl) techEl.innerText = "Last Tech: " + techUID;
+      playRestoreChime();
+      addAuditEntry(c, `12951-${c}-CLEARED`, "RESOLVED", techUID, "NORMAL");
+    }
+
+    function addAuditEntry(coach, code, event, tech, status) {
+      const now = new Date().toLocaleTimeString();
+      const tbody = document.getElementById('audit-log-body');
+      const row = document.createElement('tr');
+      row.className = status === 'TRIPPED' ? 'bg-red-950/30 text-red-200' : 'bg-emerald-950/20 text-emerald-200';
+      row.innerHTML = `
+        <td class="p-2.5 font-mono">${now}</td>
+        <td class="p-2.5 font-bold">${coach}</td>
+        <td class="p-2.5 font-mono font-bold">${code}</td>
+        <td class="p-2.5">${event}</td>
+        <td class="p-2.5 font-mono">${tech}</td>
+        <td class="p-2.5"><span class="px-2 py-0.5 rounded text-[10px] ${status==='TRIPPED'?'bg-red-600 text-white font-bold':'bg-emerald-500/20 text-emerald-400'}">${status}</span></td>
+      `;
+      tbody.prepend(row);
+    }
+
+    function remoteClearBogey03() {
+      const token = document.getElementById('input-token').value.trim();
+      if (client && client.isConnected()) {
+        const message = new Paho.MQTT.Message(JSON.stringify({ cmd: "RESOLVE_B03", auth: token }));
+        message.destinationName = "indianrailways/tcms/12951/config";
+        client.send(message);
+        addAuditEntry("B03", "12951-B03-CMD", "Remote Clear Sent", "PWA Auth", "PENDING");
+      } else {
+        alert("MQTT is not connected yet. Wait for green 'MQTT Connected' status.");
+      }
+    }
+
+    if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
+      navigator.serviceWorker.register('./sw.js').catch(() => {});
+    }
+  </script>
+</body>
+</html>
