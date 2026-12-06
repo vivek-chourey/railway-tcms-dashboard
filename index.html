@@ -1,4 +1,4 @@
-<!-- Version: v2.2 | Updated: 2026-12-05 18:33 IST -->
+<!-- Version: v3.0 | Updated: 2026-12-06 22:21 IST -->
 <!DOCTYPE html>
 <html lang="en">
 <head>
@@ -7,9 +7,12 @@
   <title>Indian Railways TCMS - 3-Phase Monitoring PWA</title>
   <link rel="manifest" href="manifest.json">
   <meta name="theme-color" content="#020617">
-  <!-- Tailwind CSS & Paho MQTT Library -->
+  <!-- Tailwind CSS, Paho MQTT & Firebase Compat SDK -->
   <script src="https://cdn.tailwindcss.com"></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/paho-mqtt/1.0.1/mqttws31.min.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-messaging-compat.js"></script>
   <style>
     @keyframes pulse-glow {
       0%, 100% { filter: drop-shadow(0 0 12px rgba(239, 68, 68, 0.8)); }
@@ -249,7 +252,17 @@
 
     <!-- Live Event Audit Table -->
     <div class="mt-8 bg-slate-900/60 rounded-2xl border border-slate-800 p-5">
-      <h3 class="text-sm font-bold text-slate-300 font-mono uppercase tracking-wider mb-3">Live Electrical & Technician Audit Log</h3>
+      <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+        <h3 class="text-sm font-bold text-slate-300 font-mono uppercase tracking-wider">Live Electrical & Technician Audit Log</h3>
+        <div class="flex items-center gap-2">
+          <button onclick="downloadAuditCSV()" class="px-3 py-1 rounded-lg bg-emerald-600/20 hover:bg-emerald-600/40 text-emerald-300 text-xs font-mono font-semibold border border-emerald-500/30 transition-all">
+            📥 Download CSV
+          </button>
+          <button onclick="clearAuditLog()" class="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-400 text-xs font-mono border border-slate-700 transition-all">
+            Clear
+          </button>
+        </div>
+      </div>
       <div class="overflow-x-auto">
         <table class="w-full text-left text-xs font-mono">
           <thead class="text-slate-400 border-b border-slate-800 bg-slate-950/40">
@@ -420,17 +433,90 @@
       ], 'sine', 0.22);
     }
 
-    function requestNotificationPermission() {
-      if ('Notification' in window) {
-        Notification.requestPermission().then(perm => {
-          if (perm === 'granted') {
-            new Notification("Indian Railways TCMS", {
-              body: "Live Push Notifications Active for Train #12951!",
-              icon: "🚆"
-            });
-          }
-        });
+    function showSystemNotification(title, body, tag = 'tcms-alert') {
+      if (!('Notification' in window) || Notification.permission !== 'granted') return;
+      const options = {
+        body,
+        icon: 'https://img.icons8.com/color/192/train.png',
+        badge: 'https://img.icons8.com/color/192/train.png',
+        vibrate: [300, 100, 300, 100, 400],
+        tag,
+        renotify: true
+      };
+      if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
+        navigator.serviceWorker.ready
+          .then(reg => reg.showNotification(title, options))
+          .catch(() => { try { new Notification(title, options); } catch (_) {} });
+      } else {
+        try { new Notification(title, options); } catch (_) {}
       }
+    }
+
+    // Firebase Initialization (FCM Push + Firestore Cloud Logs)
+    const firebaseConfig = {
+      apiKey: "AIzaSyDVrxF103gSZ9tod7cwWQ6FkxAPfhQ0aKI",
+      authDomain: "railway-tcms.firebaseapp.com",
+      projectId: "railway-tcms",
+      storageBucket: "railway-tcms.firebasestorage.app",
+      messagingSenderId: "227791403970",
+      appId: "1:227791403970:web:7da8983c8f55894f15745b"
+    };
+    const FCM_VAPID_KEY = "BEoAEfMoxQysY8_1Ia_AQaToht2J2qPcKUmEeVe1tHIACDWzOJ9XCZKkFCu25XHokjAyc6wenpIk31A6l5tJXfM";
+
+    let fbDb = null;
+    let fbMessaging = null;
+    try {
+      if (typeof firebase !== 'undefined') {
+        firebase.initializeApp(firebaseConfig);
+        fbDb = firebase.firestore();
+        if (firebase.messaging.isSupported()) {
+          fbMessaging = firebase.messaging();
+          fbMessaging.onMessage((payload) => {
+            // Foreground FCM handled alongside live MQTT; only show if MQTT is disconnected
+            if (!client || !client.isConnected()) {
+              const t = payload.notification?.title || "IR TCMS Alert";
+              const b = payload.notification?.body || "";
+              showSystemNotification(t, b, "tcms-fcm-fg");
+            }
+          });
+        }
+      }
+    } catch (e) { console.warn("Firebase init skipped:", e); }
+
+    async function registerFCMToken() {
+      if (!fbMessaging || !('serviceWorker' in navigator) || !location.protocol.startsWith('http')) return;
+      try {
+        const reg = await navigator.serviceWorker.register('./firebase-messaging-sw.js');
+        const token = await fbMessaging.getToken({
+          vapidKey: FCM_VAPID_KEY,
+          serviceWorkerRegistration: reg
+        });
+        if (token && fbDb) {
+          await fbDb.collection('fcm_tokens').doc(token).set({
+            token,
+            updatedAt: firebase.firestore.FieldValue.serverTimestamp(),
+            ua: navigator.userAgent.slice(0, 120)
+          }, { merge: true });
+          console.log("FCM token registered for background push.");
+        }
+      } catch (err) {
+        console.warn("FCM registration note:", err.message || err);
+      }
+    }
+
+    function requestNotificationPermission() {
+      if (!('Notification' in window)) {
+        alert("This browser does not support notifications.");
+        return;
+      }
+      Notification.requestPermission().then(perm => {
+        if (perm === 'granted') {
+          registerFCMToken();
+          showSystemNotification("Indian Railways TCMS", "Live & Background Push Notifications Active for Train #12951!", "tcms-init");
+        } else {
+          alert("Please allow notifications in your browser site settings.");
+        }
+      });
     }
 
     // MQTT WebSockets Client
@@ -669,13 +755,8 @@
       }
 
       playAlertChime();
-
-      if (Notification.permission === 'granted') {
-        new Notification("CRITICAL PHASE FAILURE", {
-          body: `Code: ${code} - Coach ${c} ${loadName} circuit is down!`,
-          icon: "🚨"
-        });
-      }
+      if (navigator.vibrate) navigator.vibrate([300, 100, 300, 100, 400]);
+      showSystemNotification("CRITICAL PHASE FAILURE", `Code: ${code} - Coach ${c} ${loadName} circuit is down!`, `trip-${c}`);
 
       addAuditEntry(c, code, "PHASE TRIP", "None", "TRIPPED");
     }
@@ -706,24 +787,102 @@
       const techEl = document.getElementById(`${prefix}-tech`);
       if (techEl) techEl.innerText = "Last Tech: " + techUID;
       playRestoreChime();
+      showSystemNotification("FAULT RESOLVED", `Coach ${c} restored (${techUID}). All phases healthy.`, `resolve-${c}`);
       addAuditEntry(c, `12951-${c}-CLEARED`, "RESOLVED", techUID, "NORMAL");
     }
 
-    function addAuditEntry(coach, code, event, tech, status) {
-      const now = new Date().toLocaleTimeString();
+    const AUDIT_STORAGE_KEY = 'ir_tcms_audit_v1';
+    let auditHistory = [];
+
+    function renderAuditRow(entry) {
       const tbody = document.getElementById('audit-log-body');
       const row = document.createElement('tr');
-      row.className = status === 'TRIPPED' ? 'bg-red-950/30 text-red-200' : 'bg-emerald-950/20 text-emerald-200';
+      row.className = entry.status === 'TRIPPED' ? 'bg-red-950/30 text-red-200' : 'bg-emerald-950/20 text-emerald-200';
       row.innerHTML = `
-        <td class="p-2.5 font-mono">${now}</td>
-        <td class="p-2.5 font-bold">${coach}</td>
-        <td class="p-2.5 font-mono font-bold">${code}</td>
-        <td class="p-2.5">${event}</td>
-        <td class="p-2.5 font-mono">${tech}</td>
-        <td class="p-2.5"><span class="px-2 py-0.5 rounded text-[10px] ${status==='TRIPPED'?'bg-red-600 text-white font-bold':'bg-emerald-500/20 text-emerald-400'}">${status}</span></td>
+        <td class="p-2.5 font-mono">${entry.time}</td>
+        <td class="p-2.5 font-bold">${entry.coach}</td>
+        <td class="p-2.5 font-mono font-bold">${entry.code}</td>
+        <td class="p-2.5">${entry.event}</td>
+        <td class="p-2.5 font-mono">${entry.tech}</td>
+        <td class="p-2.5"><span class="px-2 py-0.5 rounded text-[10px] ${entry.status==='TRIPPED'?'bg-red-600 text-white font-bold':'bg-emerald-500/20 text-emerald-400'}">${entry.status}</span></td>
       `;
       tbody.prepend(row);
     }
+
+    function addAuditEntry(coach, code, event, tech, status) {
+      const entry = {
+        time: new Date().toLocaleString(),
+        coach,
+        code,
+        event,
+        tech,
+        status
+      };
+      auditHistory.push(entry);
+      if (auditHistory.length > 100) auditHistory.shift();
+      try { localStorage.setItem(AUDIT_STORAGE_KEY, JSON.stringify(auditHistory)); } catch (_) {}
+      renderAuditRow(entry);
+    }
+
+    async function loadAuditHistory() {
+      // Load shared cloud history from Firestore first (if available), else fallback to localStorage
+      if (fbDb) {
+        try {
+          const snap = await fbDb.collection('events').orderBy('createdAt', 'desc').limit(100).get();
+          if (!snap.empty) {
+            const cloudRows = [];
+            snap.forEach(doc => cloudRows.push(doc.data()));
+            auditHistory = cloudRows.reverse();
+            document.getElementById('audit-log-body').innerHTML = '';
+            auditHistory.forEach(renderAuditRow);
+            try { localStorage.setItem(AUDIT_STORAGE_KEY, JSON.stringify(auditHistory)); } catch (_) {}
+            return;
+          }
+        } catch (err) {
+          console.warn("Firestore read note (using local log):", err.message || err);
+        }
+      }
+      try {
+        const saved = JSON.parse(localStorage.getItem(AUDIT_STORAGE_KEY) || '[]');
+        if (Array.isArray(saved) && saved.length > 0) {
+          auditHistory = saved;
+          saved.forEach(renderAuditRow);
+        }
+      } catch (_) {}
+    }
+
+    function downloadAuditCSV() {
+      if (auditHistory.length === 0) {
+        alert("No events recorded yet to export.");
+        return;
+      }
+      const header = "Timestamp,Coach,Unique Code,Event,Technician/RFID,Status\n";
+      const rows = auditHistory.map(e =>
+        [e.time, e.coach, e.code, e.event, e.tech, e.status]
+          .map(v => `"${String(v).replace(/"/g, '""')}"`)
+          .join(',')
+      ).join('\n');
+      const blob = new Blob([header + rows], { type: 'text/csv;charset=utf-8;' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `IR_TCMS_12951_Audit_${new Date().toISOString().slice(0, 10)}.csv`;
+      a.click();
+      URL.revokeObjectURL(url);
+    }
+
+    function clearAuditLog() {
+      auditHistory = [];
+      try { localStorage.removeItem(AUDIT_STORAGE_KEY); } catch (_) {}
+      document.getElementById('audit-log-body').innerHTML = '';
+    }
+
+    window.addEventListener('DOMContentLoaded', () => {
+      loadAuditHistory();
+      if ('Notification' in window && Notification.permission === 'granted') {
+        registerFCMToken();
+      }
+    });
 
     function remoteClearBogey03() {
       const token = document.getElementById('input-token').value.trim();
