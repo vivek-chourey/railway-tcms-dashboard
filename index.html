@@ -1,4 +1,4 @@
-<!-- Version: v3.0 | Updated: 2026-12-06 22:21 IST -->
+<!-- Version: v3.1 | Updated: 2026-12-10 19:50 IST -->
 <!DOCTYPE html>
 <html lang="en">
 <head>
@@ -22,6 +22,37 @@
   </style>
 </head>
 <body class="bg-slate-950 text-slate-100 min-h-screen font-sans flex flex-col justify-between">
+
+  <!-- Login Gate Overlay -->
+  <div id="login-screen" class="fixed inset-0 z-[100] bg-slate-950 flex items-center justify-center p-4">
+    <div class="bg-slate-900 border border-slate-800 rounded-2xl max-w-sm w-full p-6 shadow-2xl">
+      <div class="flex items-center gap-3 mb-5">
+        <div class="w-10 h-10 rounded-xl bg-gradient-to-tr from-emerald-600 to-teal-400 flex items-center justify-center shadow-lg">
+          <span class="text-xl">🚆</span>
+        </div>
+        <div>
+          <h2 class="font-bold text-white text-base">INDIAN RAILWAYS TCMS</h2>
+          <p class="text-xs text-slate-400">Authorized Staff Login</p>
+        </div>
+      </div>
+      <form onsubmit="handleLogin(event)" class="space-y-4">
+        <div>
+          <label class="block text-xs font-mono text-slate-300 mb-1">Email</label>
+          <input type="email" id="login-email" required placeholder="test@admin.com" class="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-sm text-white font-mono focus:border-emerald-500 focus:outline-none">
+        </div>
+        <div>
+          <label class="block text-xs font-mono text-slate-300 mb-1">Password</label>
+          <input type="password" id="login-pass" required placeholder="••••" class="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-sm text-white font-mono focus:border-emerald-500 focus:outline-none">
+        </div>
+        <div id="login-error" class="hidden text-xs font-mono text-red-400 bg-red-950/50 border border-red-700/60 rounded-lg p-2">
+          Invalid email or password.
+        </div>
+        <button type="submit" class="w-full py-2.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-sm font-semibold text-white shadow-lg shadow-emerald-600/30 transition-all">
+          Sign In to Dashboard
+        </button>
+      </form>
+    </div>
+  </div>
 
   <!-- Top Navigation Header -->
   <header class="bg-slate-900/90 border-b border-slate-800 px-6 py-4 sticky top-0 z-50 backdrop-blur-md">
@@ -57,6 +88,10 @@
 
         <button onclick="toggleAudio()" id="btn-audio" class="px-3 py-1.5 rounded-lg bg-emerald-600/30 hover:bg-emerald-600/50 text-emerald-300 text-xs font-semibold border border-emerald-500/30 transition-all">
           🔊 Audio Siren ON
+        </button>
+
+        <button onclick="handleLogout()" class="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs font-semibold text-slate-300 transition-all border border-slate-700">
+          🚪 Logout
         </button>
       </div>
     </div>
@@ -272,6 +307,7 @@
               <th class="p-2.5">UNIQUE CODE</th>
               <th class="p-2.5">EVENT</th>
               <th class="p-2.5">TECHNICIAN / RFID</th>
+              <th class="p-2.5">TURNAROUND TIME</th>
               <th class="p-2.5">STATUS</th>
             </tr>
           </thead>
@@ -282,6 +318,7 @@
               <td class="p-2.5">12951-ALL-INIT</td>
               <td class="p-2.5 text-emerald-400">System Booted</td>
               <td class="p-2.5 text-slate-500">System</td>
+              <td class="p-2.5 text-slate-500">--</td>
               <td class="p-2.5"><span class="px-2 py-0.5 rounded bg-emerald-500/10 text-emerald-400 border border-emerald-500/20">NORMAL</span></td>
             </tr>
           </tbody>
@@ -302,22 +339,49 @@
         <button onclick="closeConfigModal()" class="text-slate-400 hover:text-white text-lg font-bold">&times;</button>
       </div>
 
-      <div class="space-y-4">
+      <div class="space-y-4 max-h-[75vh] overflow-y-auto pr-1">
         <div>
-          <label class="block text-xs font-mono text-slate-300 mb-1">Target Phone Number (Emergency SMS)</label>
+          <label class="block text-xs font-mono text-slate-300 mb-1">Target Phone Number (Emergency SMS &amp; Calls)</label>
           <input type="text" id="input-phone" value="+917066420562" class="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-sm text-emerald-400 font-mono focus:border-emerald-500 focus:outline-none">
-          <p class="text-[11px] text-slate-500 mt-1">SIMCom A7672S will immediately update its SMS alert destination via MQTT.</p>
+          <p class="text-[11px] text-slate-500 mt-1">Synced with retain=1 so Master always uses the latest number.</p>
+        </div>
+
+        <div class="flex items-center justify-between p-3 rounded-lg bg-slate-950 border border-slate-800">
+          <div>
+            <div class="text-xs font-mono text-slate-200 font-semibold">Recurring Voice Phone Calls</div>
+            <div class="text-[11px] text-slate-500">Calls target number repeatedly until fault clears</div>
+          </div>
+          <input type="checkbox" id="input-call-enabled" checked class="w-4 h-4 accent-emerald-500 cursor-pointer">
+        </div>
+
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <label class="block text-xs font-mono text-slate-300 mb-1">Call &amp; Notif Repeat (min)</label>
+            <input type="number" min="1" max="60" id="input-repeat-min" value="5" class="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-sm text-slate-200 font-mono focus:border-emerald-500 focus:outline-none">
+          </div>
+          <div>
+            <label class="block text-xs font-mono text-slate-300 mb-1">Dashboard Auto-Sync (sec)</label>
+            <input type="number" min="5" max="300" id="input-sync-sec" value="20" class="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-sm text-slate-200 font-mono focus:border-emerald-500 focus:outline-none">
+          </div>
         </div>
 
         <div>
           <label class="block text-xs font-mono text-slate-300 mb-1">Security Auth Token</label>
           <input type="text" id="input-token" value="IR_TCMS_SECURE_2026" class="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-sm text-slate-300 font-mono focus:border-emerald-500 focus:outline-none">
-          <p class="text-[11px] text-slate-500 mt-1">Prevents unauthorized MQTT commands from strangers on the broker.</p>
         </div>
 
         <div>
           <label class="block text-xs font-mono text-slate-300 mb-1">MQTT WebSocket Broker</label>
           <input type="text" id="input-broker" value="broker.hivemq.com" class="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-sm text-slate-400 font-mono focus:border-emerald-500 focus:outline-none">
+        </div>
+
+        <div class="pt-2 border-t border-slate-800">
+          <div class="text-xs font-mono text-slate-300 mb-2">Remote Hardware Reboot (Master / Slaves)</div>
+          <div class="grid grid-cols-3 gap-2">
+            <button type="button" onclick="rebootDevice('MST')" class="px-2 py-1.5 rounded-lg bg-rose-950/70 hover:bg-rose-900 text-rose-200 text-[11px] font-mono border border-rose-700/60">🔄 Master</button>
+            <button type="button" onclick="rebootDevice('B02')" class="px-2 py-1.5 rounded-lg bg-rose-950/70 hover:bg-rose-900 text-rose-200 text-[11px] font-mono border border-rose-700/60">🔄 Slave B02</button>
+            <button type="button" onclick="rebootDevice('B03')" class="px-2 py-1.5 rounded-lg bg-rose-950/70 hover:bg-rose-900 text-rose-200 text-[11px] font-mono border border-rose-700/60">🔄 Slave B03</button>
+          </div>
         </div>
 
         <div id="config-sync-status" class="hidden text-xs font-mono p-2 rounded bg-emerald-500/20 text-emerald-300 border border-emerald-500/30">
@@ -333,7 +397,38 @@
   </div>
 
   <script>
+    // Auth Login Gate (test@admin.com / test)
+    function checkAuth() {
+      const ok = sessionStorage.getItem('ir_tcms_auth') === '1';
+      document.getElementById('login-screen').classList.toggle('hidden', ok);
+    }
+
+    function handleLogin(e) {
+      e.preventDefault();
+      const email = document.getElementById('login-email').value.trim().toLowerCase();
+      const pass = document.getElementById('login-pass').value;
+      if (email === 'test@admin.com' && pass === 'test') {
+        sessionStorage.setItem('ir_tcms_auth', '1');
+        document.getElementById('login-error').classList.add('hidden');
+        document.getElementById('login-screen').classList.add('hidden');
+        getAudioCtx(); // Unlock audio on login click
+      } else {
+        document.getElementById('login-error').classList.remove('hidden');
+      }
+    }
+
+    function handleLogout() {
+      sessionStorage.removeItem('ir_tcms_auth');
+      stopContinuousBuzzer();
+      document.getElementById('login-screen').classList.remove('hidden');
+    }
+
     // Configuration Modal Handlers
+    let autoSyncSec = parseInt(localStorage.getItem('ir_sync_sec') || '20', 10);
+    let repeatIntervalMin = parseInt(localStorage.getItem('ir_repeat_min') || '5', 10);
+    let autoSyncTimer = null;
+    let notifRepeatTimer = null;
+
     function openConfigModal() {
       document.getElementById('config-modal').classList.remove('hidden');
     }
@@ -345,27 +440,54 @@
     function saveAndSyncPhone() {
       const newPhone = document.getElementById('input-phone').value.trim();
       const token = document.getElementById('input-token').value.trim();
+      const callEnabled = document.getElementById('input-call-enabled').checked;
+      repeatIntervalMin = Math.max(1, parseInt(document.getElementById('input-repeat-min').value || '5', 10));
+      autoSyncSec = Math.max(5, parseInt(document.getElementById('input-sync-sec').value || '20', 10));
+
       localStorage.setItem('ir_target_phone', newPhone);
       localStorage.setItem('ir_auth_token', token);
+      localStorage.setItem('ir_call_enabled', callEnabled ? '1' : '0');
+      localStorage.setItem('ir_repeat_min', String(repeatIntervalMin));
+      localStorage.setItem('ir_sync_sec', String(autoSyncSec));
       document.getElementById('btn-phone-display').innerText = newPhone;
 
-      // Publish dynamic configuration update to Master over MQTT
+      startAutoSyncLoop();
+      restartRecurringNotifTimer();
+
       if (client && client.isConnected()) {
         const payload = JSON.stringify({
-          cmd: "SET_PHONE",
+          cmd: "SET_CONFIG",
           phone: newPhone,
+          callEnabled,
+          callIntervalMin: repeatIntervalMin,
+          notifIntervalMin: repeatIntervalMin,
           auth: token
         });
         const message = new Paho.MQTT.Message(payload);
         message.destinationName = "indianrailways/tcms/12951/config";
+        message.retained = true; // Retained so Master always receives latest config even after reboot
         client.send(message);
 
         document.getElementById('config-sync-status').classList.remove('hidden');
-        document.getElementById('config-sync-status').innerText = "✓ Sync dispatched to Master Gateway!";
+        document.getElementById('config-sync-status').innerText = "✓ Sync dispatched (retained) to Master & Cloud!";
         setTimeout(closeConfigModal, 1500);
       } else {
-        alert("Phone saved locally! (Master will sync when MQTT reconnects)");
+        alert("Settings saved locally! Connect to MQTT to sync to Master.");
         closeConfigModal();
+      }
+    }
+
+    function rebootDevice(target) {
+      if (!confirm(`Send remote REBOOT command to ${target}?`)) return;
+      const token = document.getElementById('input-token').value.trim();
+      if (client && client.isConnected()) {
+        const message = new Paho.MQTT.Message(JSON.stringify({ cmd: "REBOOT", target, auth: token }));
+        message.destinationName = "indianrailways/tcms/12951/config";
+        client.send(message);
+        document.getElementById('config-sync-status').classList.remove('hidden');
+        document.getElementById('config-sync-status').innerText = `✓ Reboot command sent to ${target}!`;
+      } else {
+        alert("MQTT is not connected yet.");
       }
     }
 
@@ -386,10 +508,46 @@
 
     function toggleAudio() {
       audioEnabled = !audioEnabled;
-      if (audioEnabled) getAudioCtx();
+      if (audioEnabled) {
+        getAudioCtx();
+        updateContinuousBuzzer();
+      } else {
+        stopContinuousBuzzer();
+      }
       const btn = document.getElementById('btn-audio');
-      btn.innerText = audioEnabled ? "🔊 Audio Chime ON" : "🔇 Audio Chime OFF";
+      btn.innerText = audioEnabled ? "🔊 Audio Siren ON" : "🔇 Audio Siren OFF";
       btn.className = audioEnabled ? "px-3 py-1.5 rounded-lg bg-emerald-600/30 text-emerald-300 text-xs font-semibold border border-emerald-500/30" : "px-3 py-1.5 rounded-lg bg-slate-800 text-slate-400 text-xs font-semibold border border-slate-700";
+    }
+
+    let buzzerTimer = null;
+    function startContinuousBuzzer() {
+      if (!audioEnabled || buzzerTimer) return;
+      playAlertChime();
+      buzzerTimer = setInterval(() => {
+        if (audioEnabled && hasActiveFault()) {
+          playAlertChime();
+        } else {
+          stopContinuousBuzzer();
+        }
+      }, 2500);
+    }
+
+    function stopContinuousBuzzer() {
+      if (buzzerTimer) {
+        clearInterval(buzzerTimer);
+        buzzerTimer = null;
+      }
+    }
+
+    function hasActiveFault() {
+      return ['MST', 'B02', 'B03'].some(c =>
+        liveCoachState[c].status === 'TRIP' || liveCoachState[c].status === 'PENDING_RFID'
+      );
+    }
+
+    function updateContinuousBuzzer() {
+      if (hasActiveFault() && audioEnabled) startContinuousBuzzer();
+      else stopContinuousBuzzer();
     }
 
     function playChimeSequence(notes, waveType = 'sine', peakGain = 0.22) {
@@ -525,12 +683,32 @@
     const CLIENT_ID = "IR_TCMS_PWA_" + Math.random().toString(16).substr(2, 8);
 
     let client = new Paho.MQTT.Client(BROKER_HOST, BROKER_PORT, "/mqtt", CLIENT_ID);
+    let mqttConnecting = false;
+    let mqttReconnectTimer = null;
 
-    client.onConnectionLost = function (responseObject) {
-      document.getElementById('mqtt-dot').className = "w-2.5 h-2.5 rounded-full bg-red-500 animate-pulse";
-      document.getElementById('mqtt-label').innerText = "Disconnected. Retrying...";
-      setTimeout(connectMQTT, 3000);
+    function setMqttPill(state, label) {
+      const dot = document.getElementById('mqtt-dot');
+      const lbl = document.getElementById('mqtt-label');
+      lbl.innerText = label;
+      if (state === 'ok') dot.className = "w-2.5 h-2.5 rounded-full bg-emerald-400";
+      else if (state === 'warn') dot.className = "w-2.5 h-2.5 rounded-full bg-amber-400 animate-pulse";
+      else dot.className = "w-2.5 h-2.5 rounded-full bg-red-500 animate-pulse";
+    }
+
+    client.onConnectionLost = function () {
+      mqttConnecting = false;
+      if (navigator.onLine) {
+        setMqttPill('warn', 'Reconnecting...');
+        scheduleReconnect(1500);
+      } else {
+        setMqttPill('err', 'Offline');
+      }
     };
+
+    function scheduleReconnect(delayMs = 3000) {
+      if (mqttReconnectTimer) clearTimeout(mqttReconnectTimer);
+      mqttReconnectTimer = setTimeout(connectMQTT, delayMs);
+    }
 
     function normalizeCoach(coach) {
       if (!coach) return 'MST';
@@ -593,30 +771,79 @@
     };
 
     function connectMQTT() {
-      document.getElementById('mqtt-dot').className = "w-2.5 h-2.5 rounded-full bg-amber-400 animate-pulse";
-      document.getElementById('mqtt-label').innerText = "Connecting HiveMQ...";
-      client.connect({
-        useSSL: true,
-        timeout: 5,
-        onSuccess: function () {
-          document.getElementById('mqtt-dot').className = "w-2.5 h-2.5 rounded-full bg-emerald-400";
-          document.getElementById('mqtt-label').innerText = "MQTT Connected";
-          client.subscribe("indianrailways/tcms/12951/#");
-        },
-        onFailure: function () {
-          document.getElementById('mqtt-dot').className = "w-2.5 h-2.5 rounded-full bg-amber-500";
-          document.getElementById('mqtt-label').innerText = "Demo Offline Mode";
-        }
-      });
+      if (mqttConnecting || (client && client.isConnected())) return;
+      mqttConnecting = true;
+      setMqttPill('warn', 'Connecting HiveMQ...');
+      try {
+        client.connect({
+          useSSL: true,
+          timeout: 10,
+          keepAliveInterval: 30,
+          cleanSession: true,
+          onSuccess: function () {
+            mqttConnecting = false;
+            setMqttPill('ok', 'MQTT Connected');
+            client.subscribe("indianrailways/tcms/12951/#");
+          },
+          onFailure: function () {
+            mqttConnecting = false;
+            setMqttPill('warn', 'Retrying MQTT...');
+            scheduleReconnect(4000);
+          }
+        });
+      } catch (e) {
+        mqttConnecting = false;
+        scheduleReconnect(4000);
+      }
     }
 
+    function startAutoSyncLoop() {
+      if (autoSyncTimer) clearInterval(autoSyncTimer);
+      autoSyncTimer = setInterval(() => {
+        if (fbDb) loadAuditHistory();
+        if (!client.isConnected() && navigator.onLine) connectMQTT();
+        updateGlobalAlertBanner();
+      }, autoSyncSec * 1000);
+    }
+
+    function restartRecurringNotifTimer() {
+      if (notifRepeatTimer) clearInterval(notifRepeatTimer);
+      notifRepeatTimer = setInterval(() => {
+        const faulted = ['MST', 'B02', 'B03'].filter(c =>
+          liveCoachState[c].status === 'TRIP' || liveCoachState[c].status === 'PENDING_RFID'
+        );
+        if (faulted.length > 0) {
+          const primary = faulted[0];
+          const code = liveCoachState[primary].code || `12951-${primary}-FAULT`;
+          showSystemNotification("UNRESOLVED PHASE FAULT", `Reminder: ${code} (${faulted.join(', ')}) still unresolved!`, `trip-${primary}`);
+        }
+      }, repeatIntervalMin * 60 * 1000);
+    }
+
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'visible' && !client.isConnected() && navigator.onLine) {
+        connectMQTT();
+      }
+    });
+    window.addEventListener('online', () => {
+      if (!client.isConnected()) connectMQTT();
+    });
+
     window.addEventListener('DOMContentLoaded', () => {
+      checkAuth();
       const savedPhone = localStorage.getItem('ir_target_phone');
       if (savedPhone) {
         document.getElementById('input-phone').value = savedPhone;
         document.getElementById('btn-phone-display').innerText = savedPhone;
       }
+      const savedCall = localStorage.getItem('ir_call_enabled');
+      if (savedCall !== null) document.getElementById('input-call-enabled').checked = (savedCall === '1');
+      document.getElementById('input-repeat-min').value = String(repeatIntervalMin);
+      document.getElementById('input-sync-sec').value = String(autoSyncSec);
+
       connectMQTT();
+      startAutoSyncLoop();
+      restartRecurringNotifTimer();
     });
 
     // Fault & Resolution State Handler
@@ -726,6 +953,18 @@
         badge.className = "px-2.5 py-1 rounded-full text-xs font-mono font-semibold bg-emerald-500/20 text-emerald-400 border border-emerald-500/30";
       }
       updateGlobalAlertBanner();
+      updateContinuousBuzzer();
+    }
+
+    function formatDuration(ms) {
+      if (!ms || ms < 0) return '0s';
+      const totalSec = Math.floor(ms / 1000);
+      const hrs = Math.floor(totalSec / 3600);
+      const mins = Math.floor((totalSec % 3600) / 60);
+      const secs = totalSec % 60;
+      if (hrs > 0) return `${hrs}h ${mins}m ${secs}s`;
+      if (mins > 0) return `${mins}m ${secs}s`;
+      return `${secs}s`;
     }
 
     function triggerTripUI(coach, phase, loadName) {
@@ -735,11 +974,14 @@
       const pKey = phaseToKey(phase);
       const code = `12951-${c}-${phase}_${loadName}`;
 
+      const isAlreadyTripped = (liveCoachState[c].status === 'TRIP' && liveCoachState[c].code === code);
+      if (!liveCoachState[c].startMs) liveCoachState[c].startMs = Date.now();
       liveCoachState[c].status = 'TRIP';
       liveCoachState[c][pKey] = true;
       liveCoachState[c].code = code;
       liveCoachState[c].lastSeenMs = Date.now();
       updateGlobalAlertBanner();
+      updateContinuousBuzzer();
 
       const card = document.getElementById(`card-${cardId}`);
       if (card) {
@@ -754,11 +996,11 @@
         pEl.className = "text-xs font-mono font-bold text-red-500 animate-pulse";
       }
 
-      playAlertChime();
-      if (navigator.vibrate) navigator.vibrate([300, 100, 300, 100, 400]);
-      showSystemNotification("CRITICAL PHASE FAILURE", `Code: ${code} - Coach ${c} ${loadName} circuit is down!`, `trip-${c}`);
-
-      addAuditEntry(c, code, "PHASE TRIP", "None", "TRIPPED");
+      if (!isAlreadyTripped) {
+        if (navigator.vibrate) navigator.vibrate([300, 100, 300, 100, 400]);
+        showSystemNotification("CRITICAL PHASE FAILURE", `Code: ${code} - Coach ${c} ${loadName} circuit is down!`, `trip-${c}`);
+        addAuditEntry(c, code, "PHASE TRIP", "None", "TRIPPED", "--");
+      }
     }
 
     function clearTripUI(coach, techUID) {
@@ -766,8 +1008,12 @@
       const cardId = coachCardSuffix(c);
       const prefix = coachPrefix(c);
 
-      liveCoachState[c] = { status: 'OK', l1: false, l2: false, l3: false, code: '', lastSeenMs: Date.now() };
+      const wasActive = (liveCoachState[c].status === 'TRIP' || liveCoachState[c].status === 'PENDING_RFID');
+      const tatStr = liveCoachState[c].startMs ? formatDuration(Date.now() - liveCoachState[c].startMs) : '--';
+
+      liveCoachState[c] = { status: 'OK', l1: false, l2: false, l3: false, code: '', startMs: 0, lastSeenMs: Date.now() };
       updateGlobalAlertBanner();
+      updateContinuousBuzzer();
 
       const card = document.getElementById(`card-${cardId}`);
       if (card) {
@@ -786,9 +1032,12 @@
 
       const techEl = document.getElementById(`${prefix}-tech`);
       if (techEl) techEl.innerText = "Last Tech: " + techUID;
-      playRestoreChime();
-      showSystemNotification("FAULT RESOLVED", `Coach ${c} restored (${techUID}). All phases healthy.`, `resolve-${c}`);
-      addAuditEntry(c, `12951-${c}-CLEARED`, "RESOLVED", techUID, "NORMAL");
+
+      if (wasActive) {
+        playRestoreChime();
+        showSystemNotification("FAULT RESOLVED", `Coach ${c} restored in ${tatStr} (${techUID}).`, `resolve-${c}`);
+        addAuditEntry(c, `12951-${c}-CLEARED`, "RESOLVED", techUID, "NORMAL", tatStr);
+      }
     }
 
     const AUDIT_STORAGE_KEY = 'ir_tcms_audit_v1';
@@ -804,18 +1053,20 @@
         <td class="p-2.5 font-mono font-bold">${entry.code}</td>
         <td class="p-2.5">${entry.event}</td>
         <td class="p-2.5 font-mono">${entry.tech}</td>
+        <td class="p-2.5 font-mono text-amber-300">${entry.tat || '--'}</td>
         <td class="p-2.5"><span class="px-2 py-0.5 rounded text-[10px] ${entry.status==='TRIPPED'?'bg-red-600 text-white font-bold':'bg-emerald-500/20 text-emerald-400'}">${entry.status}</span></td>
       `;
       tbody.prepend(row);
     }
 
-    function addAuditEntry(coach, code, event, tech, status) {
+    function addAuditEntry(coach, code, event, tech, status, tat = '--') {
       const entry = {
         time: new Date().toLocaleString(),
         coach,
         code,
         event,
         tech,
+        tat,
         status
       };
       auditHistory.push(entry);
@@ -856,9 +1107,9 @@
         alert("No events recorded yet to export.");
         return;
       }
-      const header = "Timestamp,Coach,Unique Code,Event,Technician/RFID,Status\n";
+      const header = "Timestamp,Coach,Unique Code,Event,Technician/RFID,Turnaround Time,Status\n";
       const rows = auditHistory.map(e =>
-        [e.time, e.coach, e.code, e.event, e.tech, e.status]
+        [e.time, e.coach, e.code, e.event, e.tech, e.tat || '--', e.status]
           .map(v => `"${String(v).replace(/"/g, '""')}"`)
           .join(',')
       ).join('\n');
