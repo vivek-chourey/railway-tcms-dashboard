@@ -1,4 +1,4 @@
-<!-- Version: v3.7 | Updated: 2026-12-12 13:30 IST -->
+<!-- Version: v3.8 | Updated: 2026-12-12 13:55 IST -->
 <!DOCTYPE html>
 <html lang="en">
 <head>
@@ -983,6 +983,8 @@
       startAutoSyncLoop();
       restartRecurringNotifTimer();
       startFirestoreAuditListener();
+      // Pre-wake Render cloud_bridge on dashboard open so initial events hit Firestore without cold-start lag
+      fetch('https://tcms-bridge.onrender.com/health', { mode: 'no-cors' }).catch(() => {});
     });
 
     // Fault & Resolution State Handler
@@ -994,9 +996,9 @@
 
     // Live state per coach (synced from retained MQTT + heartbeats + offline watchdog)
     let liveCoachState = {
-      MST: { status: 'UNKNOWN', l1: false, l2: false, l3: false, code: '', startMs: 0, lastSeenMs: 0 },
-      B02: { status: 'UNKNOWN', l1: false, l2: false, l3: false, code: '', startMs: 0, lastSeenMs: 0 },
-      B03: { status: 'UNKNOWN', l1: false, l2: false, l3: false, code: '', startMs: 0, lastSeenMs: 0 }
+      MST: { status: 'UNKNOWN', l1: false, l2: false, l3: false, code: '', loggedCode: '', startMs: 0, lastSeenMs: 0 },
+      B02: { status: 'UNKNOWN', l1: false, l2: false, l3: false, code: '', loggedCode: '', startMs: 0, lastSeenMs: 0 },
+      B03: { status: 'UNKNOWN', l1: false, l2: false, l3: false, code: '', loggedCode: '', startMs: 0, lastSeenMs: 0 }
     };
 
     function updateGlobalAlertBanner() {
@@ -1049,6 +1051,7 @@
       const nowStr = new Date().toLocaleTimeString();
 
       const prevStart = liveCoachState[c].startMs || 0;
+      const prevLoggedCode = liveCoachState[c].loggedCode || '';
       const isFaultStatus = (data.status === "TRIP" || data.status === "PENDING_RFID");
       liveCoachState[c] = {
         status: data.status || 'OK',
@@ -1056,9 +1059,13 @@
         l2: Boolean(data.l2),
         l3: Boolean(data.l3),
         code: data.code || liveCoachState[c].code || '',
+        loggedCode: isFaultStatus ? prevLoggedCode : '',
         startMs: isFaultStatus ? (prevStart || Date.now()) : 0,
         lastSeenMs: Date.now()
       };
+      if (c === 'MST' && data.sub) {
+        console.log('[MST Telemetry]', data.ver || '', 'sub=', data.sub, 'phone=', data.phone, 'rx=', data.rx);
+      }
 
       const liveEl = document.getElementById(`${prefix}-live`);
       if (liveEl) {
@@ -1119,11 +1126,12 @@
       const pKey = phaseToKey(phase);
       const code = `12951-${c}-${phase}_${loadName}`;
 
-      const isAlreadyTripped = (liveCoachState[c].status === 'TRIP' && liveCoachState[c].code === code);
+      const isAlreadyLoggedTrip = (liveCoachState[c].loggedCode === code);
       if (!liveCoachState[c].startMs) liveCoachState[c].startMs = Date.now();
       liveCoachState[c].status = 'TRIP';
       liveCoachState[c][pKey] = true;
       liveCoachState[c].code = code;
+      liveCoachState[c].loggedCode = code;
       liveCoachState[c].lastSeenMs = Date.now();
       updateGlobalAlertBanner();
       updateContinuousBuzzer();
@@ -1141,7 +1149,7 @@
         pEl.className = "text-xs font-mono font-bold text-red-500 animate-pulse";
       }
 
-      if (!isAlreadyTripped) {
+      if (!isAlreadyLoggedTrip) {
         if (navigator.vibrate) navigator.vibrate([300, 100, 300, 100, 400]);
         showSystemNotification("CRITICAL PHASE FAILURE", `Code: ${code} - Coach ${c} ${loadName} circuit is down!`, `trip-${c}`);
         addAuditEntry(c, code, "PHASE TRIP", "None", "TRIPPED", "--");
@@ -1153,10 +1161,10 @@
       const cardId = coachCardSuffix(c);
       const prefix = coachPrefix(c);
 
-      const wasActive = (liveCoachState[c].status === 'TRIP' || liveCoachState[c].status === 'PENDING_RFID');
+      const wasActive = Boolean(liveCoachState[c].loggedCode || liveCoachState[c].status === 'TRIP' || liveCoachState[c].status === 'PENDING_RFID');
       const tatStr = liveCoachState[c].startMs ? formatDuration(Date.now() - liveCoachState[c].startMs) : '--';
 
-      liveCoachState[c] = { status: 'OK', l1: false, l2: false, l3: false, code: '', startMs: 0, lastSeenMs: Date.now() };
+      liveCoachState[c] = { status: 'OK', l1: false, l2: false, l3: false, code: '', loggedCode: '', startMs: 0, lastSeenMs: Date.now() };
       updateGlobalAlertBanner();
       updateContinuousBuzzer();
       applyHealthyCardUI(c);
