@@ -1,4 +1,4 @@
-<!-- Version: v3.8 | Updated: 2026-12-12 13:55 IST -->
+<!-- Version: v3.9 | Updated: 2026-12-12 14:18 IST -->
 <!DOCTYPE html>
 <html lang="en">
 <head>
@@ -479,6 +479,7 @@
         });
         const message = new Paho.MQTT.Message(payload);
         message.destinationName = "indianrailways/tcms/12951/config";
+        message.qos = 1;
         message.retained = true; // Retained so Master always receives latest config even after reboot
         client.send(message);
 
@@ -497,6 +498,7 @@
       if (client && client.isConnected()) {
         const message = new Paho.MQTT.Message(JSON.stringify({ auth: token, cmd: "REBOOT", target }));
         message.destinationName = "indianrailways/tcms/12951/config";
+        message.qos = 1;
         client.send(message);
         document.getElementById('config-sync-status').classList.remove('hidden');
         document.getElementById('config-sync-status').innerText = `⏳ Reboot command sent to ${target} — awaiting Master ACK...`;
