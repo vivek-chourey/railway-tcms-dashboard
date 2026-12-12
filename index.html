@@ -1,4 +1,4 @@
-<!-- Version: v3.5 | Updated: 2026-12-12 12:42 IST -->
+<!-- Version: v3.6 | Updated: 2026-12-12 12:55 IST -->
 <!DOCTYPE html>
 <html lang="en">
 <head>
@@ -456,12 +456,12 @@
 
       if (client && client.isConnected()) {
         const payload = JSON.stringify({
+          auth: token,
           cmd: "SET_CONFIG",
           phone: newPhone,
           callEnabled,
           callIntervalMin: repeatIntervalMin,
-          notifIntervalMin: repeatIntervalMin,
-          auth: token
+          notifIntervalMin: repeatIntervalMin
         });
         const message = new Paho.MQTT.Message(payload);
         message.destinationName = "indianrailways/tcms/12951/config";
@@ -481,7 +481,7 @@
       if (!confirm(`Send remote REBOOT command to ${target}?`)) return;
       const token = document.getElementById('input-token').value.trim();
       if (client && client.isConnected()) {
-        const message = new Paho.MQTT.Message(JSON.stringify({ cmd: "REBOOT", target, auth: token }));
+        const message = new Paho.MQTT.Message(JSON.stringify({ auth: token, cmd: "REBOOT", target }));
         message.destinationName = "indianrailways/tcms/12951/config";
         client.send(message);
         document.getElementById('config-sync-status').classList.remove('hidden');
