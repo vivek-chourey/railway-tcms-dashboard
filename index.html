@@ -1,4 +1,4 @@
-<!-- Version: v3.9 | Updated: 2026-12-12 14:18 IST -->
+<!-- Version: v4.0 | Updated: 2026-12-16 21:58 IST -->
 <!DOCTYPE html>
 <html lang="en">
 <head>
@@ -107,7 +107,7 @@
             <span class="px-2 py-0.5 rounded bg-red-600 text-white font-mono font-bold text-xs uppercase tracking-wider">CRITICAL PHASE FAILURE</span>
             <span id="alert-code" class="text-base font-mono font-bold text-yellow-300">CODE: 12951-B02-L1_FAN</span>
           </div>
-          <p id="alert-details" class="text-sm text-red-200 mt-0.5">Bogey 02: Phase 1 (Fans) is TRIPPED! Immediate technician attendance required.</p>
+          <p id="alert-details" class="text-sm text-red-200 mt-0.5">Coach 02: Phase 1 (Fans) is TRIPPED! Immediate technician attendance required.</p>
         </div>
       </div>
       <div class="flex items-center gap-2 text-xs font-mono text-red-300">
@@ -128,7 +128,7 @@
             <h2 class="font-bold text-white text-base">Master Locomotive / Coach 01</h2>
             <span class="text-xs text-slate-400 font-mono">STM32 + 4G LTE Gateway + RFID</span>
           </div>
-          <span id="badge-master" class="px-2.5 py-1 rounded-full text-xs font-mono font-semibold bg-emerald-500/20 text-emerald-400 border border-emerald-500/30">HEALTHY</span>
+          <span id="badge-master" class="px-2.5 py-1 rounded-full text-xs font-mono font-semibold bg-slate-700 text-slate-300 border border-slate-600">OFFLINE</span>
         </div>
 
         <div class="space-y-3 mt-4">
@@ -175,14 +175,14 @@
         </div>
       </div>
 
-      <!-- CARD 2: SLAVE 1 (BOGEY 02 WITH RFID) -->
+      <!-- CARD 2: COACH 02 (AUTO-CLEAR) -->
       <div id="card-b02" class="bg-slate-900/80 rounded-2xl border border-slate-800 p-5 shadow-xl transition-all">
         <div class="flex items-center justify-between pb-3 border-b border-slate-800">
           <div>
-            <h2 class="font-bold text-white text-base">Bogey 02 (AC Chair Car)</h2>
+            <h2 class="font-bold text-white text-base">Coach 02 (AC Chair Car)</h2>
             <span class="text-xs text-slate-400 font-mono">ESP32-C6 + LoRa (Auto-Clear)</span>
           </div>
-          <span id="badge-b02" class="px-2.5 py-1 rounded-full text-xs font-mono font-semibold bg-emerald-500/20 text-emerald-400 border border-emerald-500/30">HEALTHY</span>
+          <span id="badge-b02" class="px-2.5 py-1 rounded-full text-xs font-mono font-semibold bg-slate-700 text-slate-300 border border-slate-600">OFFLINE</span>
         </div>
 
         <div class="space-y-3 mt-4">
@@ -229,14 +229,14 @@
         </div>
       </div>
 
-      <!-- CARD 3: SLAVE 2 (BOGEY 03 NO RFID) -->
+      <!-- CARD 3: COACH 03 (REPEATED VIA COACH 02) -->
       <div id="card-b03" class="bg-slate-900/80 rounded-2xl border border-slate-800 p-5 shadow-xl transition-all">
         <div class="flex items-center justify-between pb-3 border-b border-slate-800">
           <div>
-            <h2 class="font-bold text-white text-base">Bogey 03 (AC 3-Tier)</h2>
+            <h2 class="font-bold text-white text-base">Coach 03 (AC 3-Tier)</h2>
             <span class="text-xs text-slate-400 font-mono">ESP32-C6 + LoRa (Repeated by B02)</span>
           </div>
-          <span id="badge-b03" class="px-2.5 py-1 rounded-full text-xs font-mono font-semibold bg-emerald-500/20 text-emerald-400 border border-emerald-500/30">HEALTHY</span>
+          <span id="badge-b03" class="px-2.5 py-1 rounded-full text-xs font-mono font-semibold bg-slate-700 text-slate-300 border border-slate-600">OFFLINE</span>
         </div>
 
         <div class="space-y-3 mt-4">
@@ -379,11 +379,11 @@
         </div>
 
         <div class="pt-2 border-t border-slate-800">
-          <div class="text-xs font-mono text-slate-300 mb-2">Remote Hardware Reboot (Master / Slaves)</div>
+          <div class="text-xs font-mono text-slate-300 mb-2">Remote Hardware Reboot (Master / Coaches)</div>
           <div class="grid grid-cols-3 gap-2">
-            <button type="button" onclick="rebootDevice('MST')" class="px-2 py-1.5 rounded-lg bg-rose-950/70 hover:bg-rose-900 text-rose-200 text-[11px] font-mono border border-rose-700/60">🔄 Master</button>
-            <button type="button" onclick="rebootDevice('B02')" class="px-2 py-1.5 rounded-lg bg-rose-950/70 hover:bg-rose-900 text-rose-200 text-[11px] font-mono border border-rose-700/60">🔄 Slave B02</button>
-            <button type="button" onclick="rebootDevice('B03')" class="px-2 py-1.5 rounded-lg bg-rose-950/70 hover:bg-rose-900 text-rose-200 text-[11px] font-mono border border-rose-700/60">🔄 Slave B03</button>
+            <button type="button" onclick="rebootDevice('MST')" class="px-2 py-1.5 rounded-lg bg-rose-950/70 hover:bg-rose-900 text-rose-200 text-[11px] font-mono border border-rose-700/60">🔄 Coach 01</button>
+            <button type="button" onclick="rebootDevice('B02')" class="px-2 py-1.5 rounded-lg bg-rose-950/70 hover:bg-rose-900 text-rose-200 text-[11px] font-mono border border-rose-700/60">🔄 Coach 02</button>
+            <button type="button" onclick="rebootDevice('B03')" class="px-2 py-1.5 rounded-lg bg-rose-950/70 hover:bg-rose-900 text-rose-200 text-[11px] font-mono border border-rose-700/60">🔄 Coach 03</button>
           </div>
         </div>
 
@@ -465,7 +465,8 @@
       if (brokerChanged) {
         try { if (client && client.isConnected()) client.disconnect(); } catch (_) {}
         client = createMqttClient(BROKER_HOST);
-        connectMQTT();
+        ['MST', 'B02', 'B03'].forEach(c => applyOfflineCardUI(c, "Connecting..."));
+      connectMQTT();
       }
 
       if (client && client.isConnected()) {
@@ -758,10 +759,8 @@
     function onMqttMessageArrived(message) {
       try {
         const payload = JSON.parse(message.payloadString);
-        if (payload.type === "HB") {
-          handleLiveHeartbeat(normalizeCoach(payload.coach), payload);
-        }
-        else if (payload.cmd === "SET_CONFIG" || payload.cmd === "SET_PHONE") {
+        const isRetained = Boolean(message.retained);
+        if (payload.cmd === "SET_CONFIG" || payload.cmd === "SET_PHONE") {
           if (payload.phone && payload.phone.length >= 10) {
             localStorage.setItem('ir_target_phone', payload.phone);
             document.getElementById('btn-phone-display').innerText = payload.phone;
@@ -777,6 +776,25 @@
             document.getElementById('input-repeat-min').value = String(repeatIntervalMin);
             restartRecurringNotifTimer();
           }
+          return;
+        }
+
+        // Ignore stale retained device status on connect so powered-off units show OFFLINE instead of fake TRIPPED
+        if (isRetained) {
+          if (payload.coach) {
+            const c = normalizeCoach(payload.coach);
+            if (!liveCoachState[c].lastSeenMs) {
+              const lastNote = (payload.status === "TRIP" || payload.status === "PENDING_RFID")
+                ? `Last state: ${payload.status}`
+                : "Awaiting live heartbeat";
+              applyOfflineCardUI(c, lastNote);
+            }
+          }
+          return;
+        }
+
+        if (payload.type === "HB") {
+          handleLiveHeartbeat(normalizeCoach(payload.coach), payload);
         }
         else if (payload.status === "BOOT_DIAG") {
           console.log("[Master BOOT_DIAG]", payload);
@@ -863,32 +881,36 @@
       }
     }
 
+    function applyOfflineCardUI(c, reasonText = "No signal >45s") {
+      liveCoachState[c].status = 'OFFLINE';
+      const prefix = coachPrefix(c);
+      const cardId = coachCardSuffix(c);
+      const liveEl = document.getElementById(`${prefix}-live`);
+      if (liveEl) liveEl.innerHTML = `<span class="text-amber-400">● OFFLINE</span> (${reasonText})`;
+      const card = document.getElementById(`card-${cardId}`);
+      if (card) {
+        card.className = "bg-slate-900/80 rounded-2xl border border-slate-700 p-5 shadow-xl transition-all opacity-80";
+      }
+      const badge = document.getElementById(`badge-${cardId}`);
+      if (badge) {
+        badge.innerText = "OFFLINE";
+        badge.className = "px-2.5 py-1 rounded-full text-xs font-mono font-semibold bg-slate-700 text-slate-300 border border-slate-600";
+      }
+      ['p1', 'p2', 'p3'].forEach(p => {
+        const pEl = document.getElementById(`${prefix}-${p}`);
+        if (pEl) {
+          pEl.innerText = "NO SIGNAL";
+          pEl.className = "text-xs font-mono font-bold text-slate-400";
+        }
+      });
+    }
+
     function refreshWatchdogAndBanner() {
       const now = Date.now();
       ['MST', 'B02', 'B03'].forEach(c => {
         const st = liveCoachState[c];
         if (st.lastSeenMs > 0 && (now - st.lastSeenMs > 45000)) {
-          st.status = 'OFFLINE';
-          const prefix = coachPrefix(c);
-          const cardId = coachCardSuffix(c);
-          const liveEl = document.getElementById(`${prefix}-live`);
-          if (liveEl) liveEl.innerHTML = `<span class="text-amber-400">● OFFLINE</span> (No signal >45s)`;
-          const card = document.getElementById(`card-${cardId}`);
-          if (card) {
-            card.className = "bg-slate-900/80 rounded-2xl border border-slate-700 p-5 shadow-xl transition-all opacity-80";
-          }
-          const badge = document.getElementById(`badge-${cardId}`);
-          if (badge) {
-            badge.innerText = "OFFLINE";
-            badge.className = "px-2.5 py-1 rounded-full text-xs font-mono font-semibold bg-slate-700 text-slate-300 border border-slate-600";
-          }
-          ['p1', 'p2', 'p3'].forEach(p => {
-            const pEl = document.getElementById(`${prefix}-${p}`);
-            if (pEl) {
-              pEl.innerText = "NO SIGNAL";
-              pEl.className = "text-xs font-mono font-bold text-slate-400";
-            }
-          });
+          applyOfflineCardUI(c, "No signal >45s");
         }
       });
       updateGlobalAlertBanner();
@@ -945,9 +967,12 @@
     function restartRecurringNotifTimer() {
       if (notifRepeatTimer) clearInterval(notifRepeatTimer);
       notifRepeatTimer = setInterval(() => {
-        const faulted = ['MST', 'B02', 'B03'].filter(c =>
-          liveCoachState[c].status === 'TRIP' || liveCoachState[c].status === 'PENDING_RFID'
-        );
+        const now = Date.now();
+        const faulted = ['MST', 'B02', 'B03'].filter(c => {
+          const st = liveCoachState[c];
+          const isOnline = (st.lastSeenMs > 0 && (now - st.lastSeenMs <= 45000));
+          return isOnline && (st.status === 'TRIP' || st.status === 'PENDING_RFID');
+        });
         if (faulted.length > 0) {
           const primary = faulted[0];
           const code = liveCoachState[primary].code || `12951-${primary}-FAULT`;
@@ -958,7 +983,8 @@
 
     document.addEventListener('visibilitychange', () => {
       if (document.visibilityState === 'visible' && !client.isConnected() && navigator.onLine) {
-        connectMQTT();
+        ['MST', 'B02', 'B03'].forEach(c => applyOfflineCardUI(c, "Connecting..."));
+      connectMQTT();
       }
     });
     window.addEventListener('online', () => {
@@ -981,6 +1007,7 @@
       document.getElementById('input-repeat-min').value = String(repeatIntervalMin);
       document.getElementById('input-sync-sec').value = String(autoSyncSec);
 
+      ['MST', 'B02', 'B03'].forEach(c => applyOfflineCardUI(c, "Connecting..."));
       connectMQTT();
       startAutoSyncLoop();
       restartRecurringNotifTimer();
